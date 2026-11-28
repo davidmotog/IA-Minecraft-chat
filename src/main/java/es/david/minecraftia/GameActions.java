@@ -2,6 +2,8 @@ package es.david.minecraftia;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -106,6 +108,23 @@ final class GameActions implements Listener {
 
     private boolean canRun(Player player, GameActionRequest request) {
         return enabled && (allowed.contains(player.getUniqueId()) || player.hasPermission(request.kind().permission));
+    }
+
+    boolean canMarkOnWeb(UUID account) {
+        Player player = Bukkit.getPlayer(account);
+        return enabled && (allowed.contains(account)
+                || (player != null && player.hasPermission(GameActionRequest.Kind.MARKER.permission)));
+    }
+
+    void markOnWeb(UUID account, WebMapEditor.Marker marker) throws IOException {
+        if (!canMarkOnWeb(account)) throw new SecurityException();
+        World world = Bukkit.getWorld(NamespacedKey.minecraft(marker.world()));
+        if (world == null) throw new IllegalStateException("El mundo aún no está disponible.");
+        if (marker.y() < world.getMinHeight() || marker.y() >= world.getMaxHeight()) throw new IllegalArgumentException();
+        Location target = new Location(world, marker.x(), marker.y(), marker.z());
+        var request = new GameActionRequest(GameActionRequest.Kind.MARKER, marker.label(),
+                GameActionRequest.Counterpart.NONE, true, marker.icon());
+        markers.mark(target, request);
     }
 
     private static boolean sameSession(Player player) {

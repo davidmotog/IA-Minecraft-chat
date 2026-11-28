@@ -6,8 +6,8 @@ No requiere mods en el cliente. Compilado contra `paper-api:26.3.build.257-stabl
 
 ## Instalación
 
-1. Descarga `MinecraftIA-1.26.11.28.5.jar` y cópialo a `plugins` con el servidor apagado.
-   [Descargar MinecraftIA 1.26.11.28.5](https://github.com/davidmotog/IA-Minecraft-chat/releases/tag/v1.26.11.28.5)
+1. Copia el JAR de MinecraftIA a `plugins` con el servidor apagado. Puedes descargar
+   una versión publicada o compilar el código de este proyecto. [Versiones publicadas](https://github.com/davidmotog/IA-Minecraft-chat/releases)
 2. Inicia Paper con Java 25. El plugin crea `plugins/MinecraftIA/config.yml`.
 3. Crea `plugins/MinecraftIA/.env` con `OPENAI_API_KEY=tu_clave` o indica su ruta
    en `openai.env-file`. Si el archivo existe tiene prioridad. Si no se encuentra,
@@ -59,6 +59,38 @@ necesita que compartas la clave con quien te lo instala: puedes editarla tú en 
 MinecraftIA confirma en privado que ha leído la petición antes de actuar y comunica el resultado. Las acciones de esta tabla se resuelven en Paper y no consumen cuota de OpenAI. Los marcadores de MinecraftIA se guardan en `plugins/MinecraftIA/marcadores.json` y se restauran al iniciar los mapas.
 
 Añade los UUID autorizados en `actions.allowed-players` o concede los permisos `minecraftia.action.marker`, `minecraftia.action.death` y `minecraftia.action.return` según corresponda. `actions.enabled` controla las acciones. Dynmap y BlueMap deben estar activos para crear marcadores.
+
+### Marcadores desde la web
+
+Con el editor habilitado, escribe `/ia mapa` dentro del juego. Abre Dynmap o BlueMap,
+pulsa **Añadir marcador** y pega el código de un solo uso. Después elige el punto en
+el mapa, revisa su altura, ponle un nombre y guarda el marcador en los dos mapas.
+El código caduca a los cinco minutos. La web usa la identidad de la cuenta que
+generó el código y el mismo permiso de marcadores que el juego.
+
+En un servidor con autenticación de cuentas activa, configura `web-markers.enabled`,
+`web-markers.public-url` y su puerto local. Publica ese puerto mediante un proxy
+HTTPS bajo la misma dirección de los mapas y configura las páginas de los visores
+para que carguen `editor.js` desde esa ruta. El proxy debe quitar el prefijo público
+al enviar las peticiones al puerto local.
+
+Para instalaciones con Nginx, puedes incluir el [ejemplo del editor](deploy/nginx/minecraftia-editor.conf)
+en el bloque HTTPS que ya publica Dynmap y BlueMap. Ajusta las rutas y los puertos
+del ejemplo si son distintos en tu instalación. Con las rutas del ejemplo,
+`web-markers.public-url` sería `https://mapas.example.org/survival/editar-marcadores/`.
+Comprueba la configuración con `nginx -t` antes de recargarla.
+
+### Actualizar sin perder los ajustes
+
+Apaga Paper y sustituye el JAR anterior de MinecraftIA por el de la nueva versión.
+Conserva `plugins/MinecraftIA/`, donde están la configuración, los marcadores y el
+contador de cuota. Conserva también el archivo que hayas indicado en
+`openai.env-file` si está fuera de esa carpeta.
+
+Las vistas y los renderizados guardados pertenecen a Dynmap y BlueMap. Los ajustes
+del proxy pertenecen a Nginx. Mantén estos archivos en sus rutas habituales al
+actualizar MinecraftIA. Después de reiniciar Paper, usa `/ia mapa` para abrir una
+nueva sesión web.
 
 ### Conversación
 
@@ -159,7 +191,7 @@ mvn --batch-mode --no-transfer-progress clean verify
 
 En este equipo puedes usar `./compilar.ps1`, que detecta Java y Maven portátiles
 en `.tools`. Esa carpeta no forma parte del ZIP de distribución. El resultado
-se genera en `target/MinecraftIA-1.26.11.28.5.jar`. Gson va incluido y reubicado dentro del
+se genera en `target/MinecraftIA-1.26.11.28.6.jar`. Gson va incluido y reubicado dentro del
 JAR; no hay que instalar dependencias adicionales en el servidor.
 
 Las pruebas cubren la conversación general, las actualizaciones, la memoria, la lectura

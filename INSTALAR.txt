@@ -1,14 +1,15 @@
-MINECRAFT IA 1.26.11.28.5 — PAPERMC 26.3 / JAVA 25
+MINECRAFT IA 1.26.11.28.6 — PAPERMC 26.3 / JAVA 25
 
 1. Apaga tu servidor PaperMC 26.3.
-2. Copia MinecraftIA-1.26.11.28.5.jar dentro de la carpeta plugins del servidor.
-   Descárgalo en https://github.com/davidmotog/IA-Minecraft-chat/releases/latest
-   Si lo compilas, lo encontrarás en la carpeta target.
+2. Copia MinecraftIA-1.26.11.28.6.jar dentro de la carpeta plugins del servidor.
+   El archivo compilado está en target. Las versiones ya publicadas están en
+   https://github.com/davidmotog/IA-Minecraft-chat/releases
 3. Arranca el servidor con Java 25. Se creará plugins/MinecraftIA/config.yml.
 4. Crea plugins/MinecraftIA/.env con OPENAI_API_KEY=tu_clave.
    Para usar un fichero distinto, indica la ruta en openai.env-file.
    El modelo elegido de inicio es gpt-5.4-mini.
    Al actualizar, sustituye el JAR anterior y conserva la carpeta plugins/MinecraftIA.
+   Conserva también el archivo de clave si lo guardaste fuera de esa carpeta.
 5. Desde la consola ejecuta: ia recargar
    O, como operador dentro del juego: /ia recargar
 6. Prueba /ia receta piston y después /ia ¿Cómo encuentro diamantes?

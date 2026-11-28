@@ -14,6 +14,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.nio.file.*;
 import java.io.IOException;
+import java.net.URI;
 import java.time.Clock;
 
 public final class MinecraftIaPlugin extends JavaPlugin implements Listener, TabExecutor {
@@ -24,6 +25,7 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
     private RecipeBook recipes;
     private UpdateNotifications updates;
     private GameActions actions;
+    private WebMapEditor webMap;
     private ExecutorService workers;
     private volatile boolean stopping;
     private volatile String chatPrefix = "@ia";
@@ -44,6 +46,7 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         actions = new GameActions(this);
         loadSettings();
         actions.start();
+        startWebMap();
         PluginCommand command = Objects.requireNonNull(getCommand("ia"));
         command.setExecutor(this); command.setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
@@ -97,8 +100,53 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
     private int bounded(String path, int fallback, int min, int max) {
         return Math.clamp(getConfig().getInt(path, fallback), min, max);
     }
+
+    private void startWebMap() {
+        if (webMap != null) {
+            webMap.close();
+            webMap = null;
+        }
+        if (!getConfig().getBoolean("web-markers.enabled")) return;
+        if (!Bukkit.getOnlineMode()) {
+            getLogger().warning("El editor web requiere cuentas autenticadas por el servidor.");
+            return;
+        }
+        try {
+            URI publicUrl = URI.create(getConfig().getString("web-markers.public-url", ""));
+            int port = bounded("web-markers.port", 8756, 1024, 65535);
+            webMap = new WebMapEditor(publicUrl, port, this::saveWebMarker);
+            getLogger().info("Editor web de marcadores disponible en 127.0.0.1:" + webMap.port());
+        } catch (IOException | IllegalArgumentException error) {
+            getLogger().warning("El editor web no pudo iniciarse. Revisa la URL pública y el puerto local.");
+        }
+    }
+
+    private void saveWebMarker(UUID player, WebMapEditor.Marker marker) throws IOException {
+        if (stopping) throw new IllegalStateException();
+        Future<Void> task = Bukkit.getScheduler().callSyncMethod(this, () -> {
+            actions.markOnWeb(player, marker);
+            return null;
+        });
+        try {
+            task.get(8, TimeUnit.SECONDS);
+        } catch (ExecutionException error) {
+            Throwable cause = error.getCause();
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            if (cause instanceof IOException io) throw io;
+            throw new IOException(cause);
+        } catch (InterruptedException error) {
+            task.cancel(false);
+            Thread.currentThread().interrupt();
+            throw new IOException(error);
+        } catch (TimeoutException error) {
+            task.cancel(false);
+            throw new IOException(error);
+        }
+    }
+
     @Override public void onDisable() {
         stopping = true;
+        if (webMap != null) webMap.close();
         memory.clear();
         if (recipes != null) recipes.closeViewers();
         if (workers != null) workers.shutdownNow();
@@ -115,19 +163,29 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         String sub = args.length == 0 ? "ayuda" : RecipeBook.normalize(args[0]);
         if (sub.equals("estado") || sub.equals("recargar") || sub.equals("actualizacion")) {
             if (!sender.hasPermission("minecraftia.admin")) { say(sender, "No tienes permiso de administración."); return; }
-            if (sub.equals("recargar")) { reloadConfig(); loadSettings(); say(sender, "Configuración recargada."); }
+            if (sub.equals("recargar")) { reloadConfig(); loadSettings(); startWebMap(); say(sender, "Configuración recargada."); }
             else if (sub.equals("actualizacion")) updates.check(sender);
             else say(sender, "MinecraftIA " + getPluginMeta().getVersion() + ". Modelo: " + settings.model()
                     + ". Clave: " + (settings.key().isBlank() ? "sin configurar" : "configurada, no verificada")
                     + ". Consultas activas: " + gate.active() + ". " + quotaStatus() + " Imágenes: " + (imagesEnabled ? "sí" : "no")
                     + ". Memoria: " + (memoryEnabled ? "activada (4 intercambios, 30 min)" : "desactivada") + ". "
-                    + actions.status());
+                    + actions.status() + " Editor web: " + (webMap != null ? "activo" : "desactivado") + ".");
             return;
         }
         if (!sender.hasPermission("minecraftia.use")) { say(sender, "No tienes permiso para usar MinecraftIA."); return; }
         if (sub.equals("ayuda")) { help(sender); return; }
         if (!(sender instanceof Player player)) { say(sender, "Usa este comando desde Minecraft con un jugador."); return; }
-        if (sub.equals("olvidar")) {
+        if (sub.equals("mapa") && args.length == 1) {
+            if (webMap == null) { say(player, "El editor web no está disponible."); return; }
+            if (!actions.canMarkOnWeb(player.getUniqueId())) { say(player, "Tu cuenta no tiene permiso para crear marcadores."); return; }
+            try {
+                String code = webMap.issue(player.getUniqueId());
+                say(player, "Abre Dynmap o BlueMap y pulsa «Añadir marcador». El código dura 5 minutos.");
+                player.sendMessage(Component.text("[Copiar código] ", NamedTextColor.GREEN)
+                        .append(Component.text(code, NamedTextColor.WHITE))
+                        .clickEvent(ClickEvent.copyToClipboard(code)));
+            } catch (IllegalStateException error) { say(player, error.getMessage()); }
+        } else if (sub.equals("olvidar")) {
             memory.forget(player.getUniqueId());
             say(player, "He borrado tu conversación.");
         } else if (sub.equals("receta")) {
@@ -220,6 +278,7 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         if (chatEnabled) say(sender, "También puedes escribir " + chatPrefix + " seguido de tu mensaje en el chat.");
         say(sender, "Las respuestas son privadas. Los mensajes dirigidos a MinecraftIA se envían a OpenAI.");
         say(sender, "Acciones con permiso: /ia marca aquí como Mirador · /ia ¿dónde he muerto? · /ia llévame allí.");
+        if (webMap != null) say(sender, "/ia mapa — genera un código para añadir marcadores desde el mapa web.");
         if (memoryEnabled) say(sender, "La consulta incluye hasta 4 intercambios recientes tuyos. Usa /ia olvidar para borrarlos.");
         if (sender.hasPermission("minecraftia.admin")) say(sender, "/ia estado · /ia recargar · /ia actualizacion");
     }
@@ -241,7 +300,8 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("minecraftia.use")) return List.of();
         if (args.length == 1) return (sender.hasPermission("minecraftia.admin")
-                ? List.of("ayuda", "receta", "foto", "olvidar", "estado", "recargar", "actualizacion") : List.of("ayuda", "receta", "foto", "olvidar"))
+                ? List.of("ayuda", "receta", "foto", "olvidar", "mapa", "estado", "recargar", "actualizacion")
+                : List.of("ayuda", "receta", "foto", "olvidar", "mapa"))
                 .stream().filter(s -> s.startsWith(RecipeBook.normalize(args[0]))).toList();
         if (args.length >= 2 && args[0].equalsIgnoreCase("receta")) {
             String whole = join(args, 1);

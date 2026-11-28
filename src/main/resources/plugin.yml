@@ -1,5 +1,5 @@
 name: MinecraftIA
-version: 1.26.11.28.5
+version: 1.26.11.28.6
 main: es.david.minecraftia.MinecraftIaPlugin
 api-version: '26.3'
 description: Conversación con IA, reconocimiento de imágenes y recetas reales del servidor.

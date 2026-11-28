@@ -19,6 +19,11 @@ actions:
   enabled: true
   # UUID de las cuentas autorizadas para usar las acciones desde el juego.
   allowed-players: []
+web-markers:
+  enabled: false
+  # URL HTTPS del editor, terminada en /. El proxy la publica desde el puerto local.
+  public-url: ''
+  port: 8756
 images:
   enabled: true
 memory:
