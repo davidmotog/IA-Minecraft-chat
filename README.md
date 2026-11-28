@@ -1,19 +1,17 @@
 # MinecraftIA
 
-Plugin para **PaperMC 26.3 y Java 25** que responde preguntas en español desde el chat,
+Plugin para **PaperMC 26.3 y Java 25** que permite charlar con una IA desde el juego,
 analiza imágenes enlazadas y muestra recetas registradas en el servidor.
 No requiere mods en el cliente. Compilado contra `paper-api:26.3.build.257-stable`.
 
 ## Instalación
 
-1. Compila el proyecto con Java 25 y Maven usando `mvn clean verify`.
-   Con el servidor apagado, copia `target/MinecraftIA-1.2.0.jar` a su carpeta `plugins`.
+1. Descarga `MinecraftIA-1.26.11.28.5.jar` y cópialo a `plugins` con el servidor apagado.
+   [Descargar MinecraftIA 1.26.11.28.5](https://github.com/davidmotog/IA-Minecraft-chat/releases/tag/v1.26.11.28.5)
 2. Inicia Paper con Java 25. El plugin crea `plugins/MinecraftIA/config.yml`.
-3. Crea `plugins/MinecraftIA/.env` con la línea `OPENAI_API_KEY=tu_clave`.
-   Si guardas la clave en otra carpeta, configura esa ruta en `openai.env-file`.
-   El archivo `.env` debe quedarse en el servidor.
-   Si el archivo existe tiene prioridad, incluso si está vacío. Si ambos archivos
-   faltan, se usa la variable de entorno OPENAI_API_KEY y después openai.api-key.
+3. Crea `plugins/MinecraftIA/.env` con `OPENAI_API_KEY=tu_clave` o indica su ruta
+   en `openai.env-file`. Si el archivo existe tiene prioridad. Si no se encuentra,
+   el plugin prueba la variable de entorno `OPENAI_API_KEY` y luego `openai.api-key`.
 4. Ejecuta `ia recargar` desde la consola o `/ia recargar` como operador.
    Los cambios de variables de entorno requieren reiniciar el proceso del servidor.
 5. Comprueba `/ia receta piston` y `/ia ¿Cómo encuentro diamantes?`.
@@ -32,7 +30,8 @@ necesita que compartas la clave con quien te lo instala: puedes editarla tú en 
 
 | Entrada | Resultado |
 | --- | --- |
-| `/ia ¿Cómo encuentro diamantes?` | Respuesta privada en español. |
+| `/ia ¿Cómo encuentro diamantes?` | Respuesta privada en el idioma que uses. |
+| `@ia Hola, ¿qué tal? Cuéntame un chiste` | Charla sobre cualquier tema desde el juego. |
 | `@ia ¿Cómo consigo obsidiana?` | Invocación desde el chat, configurable. |
 | `/ia receta pistón` | Abre la receta registrada, sin gastar API. |
 | `/ia receta minecraft:diamond_pickaxe` | Busca directamente por identificador. |
@@ -40,7 +39,31 @@ necesita que compartas la clave con quien te lo instala: puedes editarla tú en 
 | `/ia foto https://ejemplo.com/imagen.png ¿Cómo se fabrica?` | Analiza el enlace y ofrece un botón para consultar la receta si reconoce el objeto. |
 | `/ia ayuda` | Ayuda y explicación del envío de datos. |
 | `/ia estado` | Estado local de configuración, solo administrador. |
+| `/ia actualizacion` | Consulta la última versión pública de GitHub, solo administrador. |
 | `/ia recargar` | Recarga la configuración, solo administrador. |
+
+### Acciones desde el juego
+
+| Petición | Resultado |
+| --- | --- |
+| `@ia marca aquí como Mirador` | Marca tu posición en Dynmap y BlueMap. |
+| `@ia guarda en mi posición actual: Portal` | Guarda un marcador en la dimensión en la que estás. |
+| `@ia guarda mi posición solo en el Overworld: Granja de guardianes` | Crea un único marcador en el Overworld. Desde el Nether convierte X y Z a las coordenadas equivalentes. |
+| `@ia marca aquí como Zona de tridentes y también en el Nether` | Añade el punto original y el equivalente del Nether. |
+| `@ia añade en mi posición del Nether y su equivalente en el Overworld "Portal"` | Marca tu posición en el Nether y sus coordenadas equivalentes en el Overworld. |
+| `@ia marca aquí como Entrada con icono de árbol` | Permite elegir entre árbol, tridente, aviso y punto. |
+| `@ia ¿dónde he muerto?` | Muestra las coordenadas de tu última muerte. |
+| `@ia llévame allí` | Vuelve al punto consultado hace menos de cinco minutos. |
+| `/ia vuelve a mi última muerte` | Vuelve directamente a la última muerte registrada. |
+
+MinecraftIA confirma en privado que ha leído la petición antes de actuar y comunica el resultado. Las acciones de esta tabla se resuelven en Paper y no consumen cuota de OpenAI. Los marcadores de MinecraftIA se guardan en `plugins/MinecraftIA/marcadores.json` y se restauran al iniciar los mapas.
+
+Añade los UUID autorizados en `actions.allowed-players` o concede los permisos `minecraftia.action.marker`, `minecraftia.action.death` y `minecraftia.action.return` según corresponda. `actions.enabled` controla las acciones. Dynmap y BlueMap deben estar activos para crear marcadores.
+
+### Conversación
+
+Puedes saludar, seguir una conversación o preguntar por temas de dentro y fuera del juego.
+Cada mensaje usa una consulta a la API. Las recetas locales funcionan sin API.
 
 El plugin mantiene en memoria hasta cuatro intercambios recientes por jugador.
 Expiran después de 30 minutos sin actividad o al reiniciar Paper. Usa `/ia olvidar`
@@ -49,8 +72,8 @@ El texto reciente se incluye en la siguiente consulta a OpenAI. Las fotos anteri
 recuerdan por el texto de la respuesta y el objeto identificado.
 Las respuestas se envían al jugador que preguntó. La invocación `@ia` cancela su
 publicación en el chat normal. Otros plugins del servidor pueden registrar chat o comandos.
-Las consultas de IA envían únicamente la pregunta, el enlace opcional y la versión
-de Minecraft al proveedor, sin UUID, nombre del jugador ni datos del mundo.
+El proveedor recibe el mensaje, el historial reciente si está activado, el enlace
+opcional y la versión de Minecraft. MinecraftIA no adjunta el UUID, nombre del jugador ni datos del mundo.
 Las recetas por identificador o alias local no hacen llamadas externas.
 
 ## Imágenes y recetas visuales
@@ -82,6 +105,18 @@ Los nombres habituales en español están en `aliases` dentro de `config.yml`.
 Se ignoran tildes y mayúsculas. Puedes añadir alias y ejecutar `/ia recargar`.
 Los identificadores vanilla y alias locales funcionan sin IA.
 
+## Avisos de actualización
+
+El plugin consulta la última release pública de GitHub al arrancar y cada 12 horas.
+Si detecta una versión numéricamente superior, avisa en la consola y a los
+operadores conectados. También muestra el aviso a los operadores que entren después.
+Usa `/ia actualizacion` para comprobarlo manualmente. La búsqueda consulta el enlace
+público de la última release de GitHub. El aviso incluye un enlace de descarga.
+
+Puedes desactivar la búsqueda con `updates.enabled` o ajustar cada cuántas horas
+comprueba GitHub con `updates.interval-hours` (entre 1 y 168 horas).
+El formato de versión es `serie.año.mes.día.subversión`.
+
 ## Permisos y límites
 
 Cada instalación permite hasta **2.000.000 de tokens por día UTC** entre todos los jugadores.
@@ -98,7 +133,7 @@ a esta instalación. Otros servicios o servidores con la misma clave consumen ap
 | --- | --- |
 | `minecraftia.use` | Todos los jugadores: preguntas y recetas. |
 | `minecraftia.image` | Todos los jugadores: consultas con fotos. |
-| `minecraftia.admin` | Operadores: estado y recarga. |
+| `minecraftia.admin` | Operadores: estado, recarga y actualizaciones. |
 
 La configuración limita por defecto las consultas a una cada 8 segundos por
 jugador, una petición activa por jugador, 4 simultáneas en el servidor y 20 por
@@ -124,11 +159,11 @@ mvn --batch-mode --no-transfer-progress clean verify
 
 En este equipo puedes usar `./compilar.ps1`, que detecta Java y Maven portátiles
 en `.tools`. Esa carpeta no forma parte del ZIP de distribución. El resultado
-se genera en `target/MinecraftIA-1.2.0.jar`. Gson va incluido y reubicado dentro del
+se genera en `target/MinecraftIA-1.26.11.28.5.jar`. Gson va incluido y reubicado dentro del
 JAR; no hay que instalar dependencias adicionales en el servidor.
 
-Se han ejecutado **29 pruebas**, sin fallos, sobre memoria, lectura de claves, cuota diaria,
-reservas simultáneas, persistencia, cambio de día, transporte HTTP con servidor
+Las pruebas cubren la conversación general, las actualizaciones, la memoria, la lectura
+de claves, la cuota diaria, la persistencia y el transporte HTTP con servidor
 local simulado, creación de consultas con imagen y esquema JSON, respuestas
 incompletas/rechazadas, errores del proveedor sin filtración de detalles, validación
 de URL, control de concurrencia/cuotas y distribución de la cuadrícula de recetas.
@@ -146,7 +181,13 @@ Pruebas que puedes repetir en tu servidor:
 3. Una receta con variantes muestra alternativas y navegación entre recetas.
 4. Clic, shift-clic, números, doble clic y arrastre no permiten extraer los iconos.
 5. Una pregunta y una imagen real responden con la clave configurada.
-6. `@ia hola` no aparece a otros jugadores y los permisos restringidos se respetan.
+6. `@ia Hola, ¿qué tal?` inicia una charla y una segunda pregunta puede seguir otro tema.
+7. `/ia actualizacion` consulta GitHub desde la consola o como operador.
+8. `@ia hola` no aparece a otros jugadores y los permisos restringidos se respetan.
+
+## Licencia
+
+MinecraftIA se distribuye bajo la [licencia MIT](LICENSE).
 
 ## Referencias
 

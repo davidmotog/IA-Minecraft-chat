@@ -8,5 +8,6 @@ Push-Location $projectRoot
 try {
     & $mavenCommand --batch-mode --no-transfer-progress clean verify
     if ($LASTEXITCODE -ne 0) { throw 'La compilación ha fallado. Consulta el mensaje anterior.' }
-    Write-Host 'Listo: target\MinecraftIA-1.2.0.jar'
+    $artifact = Get-ChildItem -LiteralPath 'target' -Filter 'MinecraftIA-*.jar' -File | Select-Object -First 1
+    Write-Host "Listo $($artifact.FullName)"
 } finally { Pop-Location }

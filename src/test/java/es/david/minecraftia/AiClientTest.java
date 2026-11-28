@@ -16,6 +16,9 @@ class AiClientTest {
     private DailyBudget budget() { return new DailyBudget(dir, java.time.Clock.systemUTC()); }
     private static String completed(String text, String item) {
         JsonObject answer = new JsonObject(); answer.addProperty("answer", text); answer.addProperty("item_id", item);
+        return completed(answer);
+    }
+    private static String completed(JsonObject answer) {
         JsonObject part = new JsonObject(); part.addProperty("type", "output_text"); part.addProperty("text", answer.toString());
         JsonArray content = new JsonArray(); content.add(part);
         JsonObject message = new JsonObject(); message.addProperty("type", "message"); message.add("content", content);
@@ -31,12 +34,13 @@ class AiClientTest {
         AtomicReference<String> authorization = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/responses", exchange -> {
-            received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            received.set(request);
             authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            byte[] body = completed("Parece un pistón.", "minecraft:piston").getBytes(StandardCharsets.UTF_8);
+            byte[] response = completed("Parece un pistón.", "minecraft:piston").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            try (var stream = exchange.getResponseBody()) { stream.write(body); }
+            exchange.sendResponseHeaders(200, response.length);
+            try (var stream = exchange.getResponseBody()) { stream.write(response); }
         });
         server.start();
         try (AiClient client = new AiClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"), budget())) {
@@ -90,13 +94,34 @@ class AiClientTest {
         assertEquals(1, messages.get(2).getAsJsonObject().getAsJsonArray("content").size());
         assertFalse(body.get("store").getAsBoolean());
     }
+    @Test void generalConversationReturnsAnAnswerAfterOneRequest() throws Exception {
+        var requests = new java.util.concurrent.atomic.AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            requests.incrementAndGet();
+            byte[] response = completed("Por las nubes. ¡El Sol sale antes que yo!", "").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, response.length);
+            try (var stream = exchange.getResponseBody()) { stream.write(response); }
+        });
+        server.start();
+        try (AiClient client = new AiClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), budget())) {
+            var settings = new AiClient.Settings("test", "gpt-5.4-mini", 5, 1200);
+            var history = List.of(new ConversationMemory.Exchange("¿De qué hablamos?", "Hablemos del Sol.", ""));
+            var answer = client.ask(settings, "Cuéntame un chiste sobre eso.", null, "26.3", history);
+            assertEquals("Por las nubes. ¡El Sol sale antes que yo!", answer.text());
+            assertEquals("", answer.itemId());
+            assertEquals(1, requests.get());
+            assertEquals(123, budget().today());
+        } finally { server.stop(0); }
+    }
     @Test void refusesInvalidItemIdsFromTheModel() throws Exception {
         assertEquals("", AiClient.parse(completed("Texto", "/op someone")).itemId());
         assertEquals("", AiClient.parse(completed("Texto", "minecraft:piston\n/stop")).itemId());
     }
     @Test void refusalIsReportedClearly() {
         String body = "{\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"refusal\",\"refusal\":\"no\"}]}]}";
-        assertTrue(assertThrows(AiClient.AiException.class, () -> AiClient.parse(body)).getMessage().contains("no puede responder"));
+        assertTrue(assertThrows(AiClient.AiException.class, () -> AiClient.parse(body)).getMessage().contains("No puedo responder"));
     }
     @ParameterizedTest
     @ValueSource(strings = {"http://example.com/a.png", "file:///C:/secret.png", "https://localhost/a.png",

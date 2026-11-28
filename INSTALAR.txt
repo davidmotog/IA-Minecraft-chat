@@ -1,12 +1,13 @@
-MINECRAFT IA 1.2.0 — PAPERMC 26.3 / JAVA 25
+MINECRAFT IA 1.26.11.28.5 — PAPERMC 26.3 / JAVA 25
 
-1. Compila el proyecto con Java 25 y Maven usando mvn clean verify. Apaga Paper.
-2. Copia MinecraftIA-1.2.0.jar dentro de la carpeta plugins del servidor.
-   El archivo está en target dentro del proyecto.
+1. Apaga tu servidor PaperMC 26.3.
+2. Copia MinecraftIA-1.26.11.28.5.jar dentro de la carpeta plugins del servidor.
+   Descárgalo en https://github.com/davidmotog/IA-Minecraft-chat/releases/latest
+   Si lo compilas, lo encontrarás en la carpeta target.
 3. Arranca el servidor con Java 25. Se creará plugins/MinecraftIA/config.yml.
-4. Crea plugins/MinecraftIA/.env con la línea OPENAI_API_KEY=tu_clave.
-   Para leerlo desde otra carpeta, ajusta openai.env-file en config.yml.
-   El modelo configurado de inicio es gpt-5.4-mini.
+4. Crea plugins/MinecraftIA/.env con OPENAI_API_KEY=tu_clave.
+   Para usar un fichero distinto, indica la ruta en openai.env-file.
+   El modelo elegido de inicio es gpt-5.4-mini.
    Al actualizar, sustituye el JAR anterior y conserva la carpeta plugins/MinecraftIA.
 5. Desde la consola ejecuta: ia recargar
    O, como operador dentro del juego: /ia recargar
@@ -14,6 +15,7 @@ MINECRAFT IA 1.2.0 — PAPERMC 26.3 / JAVA 25
 
 COMANDOS
   /ia ayuda
+  /ia actualizacion (operadores)
   /ia ¿Cómo encuentro diamantes?
   /ia receta pistón
   /ia receta pico de diamante
@@ -41,5 +43,6 @@ El límite es de 2.000.000 tokens por instalación y día UTC. Usa /ia estado pa
 ver el consumo y las reservas. Conserva plugins/MinecraftIA/cuota/ al migrar.
 La IA recuerda hasta cuatro intercambios por jugador durante 30 minutos.
 Usa /ia olvidar para borrar tu conversación o memory.enabled: false para desactivarla.
-El JAR superó 29 pruebas automatizadas y pruebas con Paper y la API real.
+Puedes charlar y preguntar sobre otros temas desde el juego con @ia o /ia.
+En config.yml, updates.enabled controla la búsqueda automática en GitHub.
 Lee README.md para detalles, permisos y limitaciones.

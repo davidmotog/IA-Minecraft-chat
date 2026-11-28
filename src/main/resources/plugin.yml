@@ -1,8 +1,9 @@
 name: MinecraftIA
-version: 1.2.0
+version: 1.26.11.28.5
 main: es.david.minecraftia.MinecraftIaPlugin
 api-version: '26.3'
-description: Preguntas con IA, reconocimiento de imágenes y recetas reales del servidor.
+description: Conversación con IA, reconocimiento de imágenes y recetas reales del servidor.
+softdepend: [dynmap, BlueMap]
 author: David
 commands:
   ia:
@@ -17,5 +18,14 @@ permissions:
     description: Enviar enlaces de imágenes a la IA.
     default: true
   minecraftia.admin:
-    description: Ver estado y recargar configuración.
+    description: Ver estado, recargar configuración y comprobar actualizaciones.
     default: op
+  minecraftia.action.marker:
+    description: Crear marcadores en Dynmap y BlueMap.
+    default: false
+  minecraftia.action.death:
+    description: Consultar la ubicación de la propia última muerte.
+    default: false
+  minecraftia.action.return:
+    description: Volver al punto de la propia última muerte.
+    default: false

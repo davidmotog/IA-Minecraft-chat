@@ -22,6 +22,8 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
     private AiClient ai;
     private DailyBudget budget;
     private RecipeBook recipes;
+    private UpdateNotifications updates;
+    private GameActions actions;
     private ExecutorService workers;
     private volatile boolean stopping;
     private volatile String chatPrefix = "@ia";
@@ -38,12 +40,20 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         workers = new ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(16),
                 Thread.ofPlatform().name("MinecraftIA-", 0).daemon(true).factory(), new ThreadPoolExecutor.AbortPolicy());
         recipes = new RecipeBook(this);
+        updates = new UpdateNotifications(this, getPluginMeta().getVersion());
+        actions = new GameActions(this);
         loadSettings();
+        actions.start();
         PluginCommand command = Objects.requireNonNull(getCommand("ia"));
         command.setExecutor(this); command.setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(recipes, this);
-        getServer().getScheduler().runTaskTimer(this, () -> memory.expire(System.nanoTime()), 1200, 1200);
+        getServer().getPluginManager().registerEvents(updates, this);
+        getServer().getPluginManager().registerEvents(actions, this);
+        getServer().getScheduler().runTaskTimer(this, () -> {
+            memory.expire(System.nanoTime());
+            actions.expire();
+        }, 1200, 1200);
         getLogger().info("MinecraftIA activo. Recetas disponibles; IA " + (settings.key().isBlank() ? "pendiente de clave API." : "configurada (sin comprobar conexión)."));
     }
     private void loadSettings() {
@@ -62,6 +72,8 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         if (chatPrefix.isEmpty()) chatPrefix = "@ia";
         chatEnabled = getConfig().getBoolean("chat.enabled", true);
         recipes.loadAliases(getConfig().getConfigurationSection("aliases"));
+        updates.configure(getConfig().getBoolean("updates.enabled", true), bounded("updates.interval-hours", 12, 1, 168));
+        actions.configure(getConfig().getBoolean("actions.enabled", true), getConfig().getStringList("actions.allowed-players"));
     }
     private String loadKey() {
         String configured = getConfig().getString("openai.env-file", ".env");
@@ -91,6 +103,8 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         if (recipes != null) recipes.closeViewers();
         if (workers != null) workers.shutdownNow();
         if (ai != null) ai.close();
+        if (updates != null) updates.close();
+        if (actions != null) actions.close();
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
@@ -98,18 +112,21 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         return true;
     }
     private void handle(CommandSender sender, String[] args) {
-        if (args.length > 0 && (args[0].equalsIgnoreCase("estado") || args[0].equalsIgnoreCase("recargar"))) {
+        String sub = args.length == 0 ? "ayuda" : RecipeBook.normalize(args[0]);
+        if (sub.equals("estado") || sub.equals("recargar") || sub.equals("actualizacion")) {
             if (!sender.hasPermission("minecraftia.admin")) { say(sender, "No tienes permiso de administración."); return; }
-            if (args[0].equalsIgnoreCase("recargar")) { reloadConfig(); loadSettings(); say(sender, "Configuración recargada."); }
-            else say(sender, "Modelo: " + settings.model() + ". Clave: " + (settings.key().isBlank() ? "sin configurar" : "configurada, no verificada")
+            if (sub.equals("recargar")) { reloadConfig(); loadSettings(); say(sender, "Configuración recargada."); }
+            else if (sub.equals("actualizacion")) updates.check(sender);
+            else say(sender, "MinecraftIA " + getPluginMeta().getVersion() + ". Modelo: " + settings.model()
+                    + ". Clave: " + (settings.key().isBlank() ? "sin configurar" : "configurada, no verificada")
                     + ". Consultas activas: " + gate.active() + ". " + quotaStatus() + " Imágenes: " + (imagesEnabled ? "sí" : "no")
-                    + ". Memoria: " + (memoryEnabled ? "activada (4 intercambios, 30 min)" : "desactivada") + ".");
+                    + ". Memoria: " + (memoryEnabled ? "activada (4 intercambios, 30 min)" : "desactivada") + ". "
+                    + actions.status());
             return;
         }
         if (!sender.hasPermission("minecraftia.use")) { say(sender, "No tienes permiso para usar MinecraftIA."); return; }
-        if (args.length == 0 || args[0].equalsIgnoreCase("ayuda")) { help(sender); return; }
+        if (sub.equals("ayuda")) { help(sender); return; }
         if (!(sender instanceof Player player)) { say(sender, "Usa este comando desde Minecraft con un jugador."); return; }
-        String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("olvidar")) {
             memory.forget(player.getUniqueId());
             say(player, "He borrado tu conversación.");
@@ -128,7 +145,10 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
                 String question = args.length > 2 ? join(args, 2) : "¿Qué objeto de Minecraft aparece y cómo se fabrica?";
                 ask(player, question, url, false);
             } catch (IllegalArgumentException e) { say(player, e.getMessage()); }
-        } else ask(player, join(args, 0), null, false);
+        } else {
+            String text = join(args, 0);
+            if (!actions.handle(player, text)) ask(player, text, null, false);
+        }
     }
     private static String join(String[] args, int start) { return String.join(" ", Arrays.copyOfRange(args, start, args.length)); }
 
@@ -145,7 +165,8 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         List<ConversationMemory.Exchange> history = turn == null ? List.of() : turn.history();
         String version = Bukkit.getMinecraftVersion();
         int responseLimit = maxAnswer;
-        say(player, imageUrl == null ? "Consultando a la IA…" : "Enviando el enlace a la IA para analizar la imagen…");
+        if (imageUrl == null) player.sendActionBar(Component.text("MinecraftIA está escribiendo…", NamedTextColor.GRAY));
+        else say(player, "Enviando el enlace a la IA para analizar la imagen…");
         try {
             workers.execute(() -> {
                 AiClient.Answer answer = null;
@@ -193,13 +214,14 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
         recipient.sendMessage(Component.text("[IA] ", NamedTextColor.AQUA).append(Component.text(text, NamedTextColor.WHITE)));
     }
     private void help(CommandSender sender) {
-        say(sender, "/ia <pregunta> — responde dudas de Minecraft.");
+        say(sender, "/ia <mensaje> — charla con MinecraftIA o pregunta sobre cualquier tema.");
         say(sender, "/ia receta <objeto> — muestra su receta; ejemplo: pistón.");
         say(sender, "/ia foto <enlace HTTPS> [pregunta] — reconoce una imagen.");
-        if (chatEnabled) say(sender, "También puedes escribir " + chatPrefix + " seguido de tu pregunta en el chat.");
-        say(sender, "Las respuestas son privadas. Las preguntas y enlaces se envían a OpenAI.");
+        if (chatEnabled) say(sender, "También puedes escribir " + chatPrefix + " seguido de tu mensaje en el chat.");
+        say(sender, "Las respuestas son privadas. Los mensajes dirigidos a MinecraftIA se envían a OpenAI.");
+        say(sender, "Acciones con permiso: /ia marca aquí como Mirador · /ia ¿dónde he muerto? · /ia llévame allí.");
         if (memoryEnabled) say(sender, "La consulta incluye hasta 4 intercambios recientes tuyos. Usa /ia olvidar para borrarlos.");
-        if (sender.hasPermission("minecraftia.admin")) say(sender, "/ia estado · /ia recargar");
+        if (sender.hasPermission("minecraftia.admin")) say(sender, "/ia estado · /ia recargar · /ia actualizacion");
     }
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
@@ -219,8 +241,8 @@ public final class MinecraftIaPlugin extends JavaPlugin implements Listener, Tab
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("minecraftia.use")) return List.of();
         if (args.length == 1) return (sender.hasPermission("minecraftia.admin")
-                ? List.of("ayuda", "receta", "foto", "olvidar", "estado", "recargar") : List.of("ayuda", "receta", "foto", "olvidar"))
-                .stream().filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+                ? List.of("ayuda", "receta", "foto", "olvidar", "estado", "recargar", "actualizacion") : List.of("ayuda", "receta", "foto", "olvidar"))
+                .stream().filter(s -> s.startsWith(RecipeBook.normalize(args[0]))).toList();
         if (args.length >= 2 && args[0].equalsIgnoreCase("receta")) {
             String whole = join(args, 1);
             int used = whole.length() - args[args.length - 1].length();
